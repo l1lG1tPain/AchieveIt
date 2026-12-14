@@ -5,7 +5,7 @@ import { MonitorSmartphone, ShieldCheck, RefreshCw, Send, Mail, ArrowLeft, Info 
 import { useStore } from '../store/store';
 import { toast } from '../store/ui';
 import { Mascot } from '../ui/kit';
-import { syncEnabled, sendEmailCode, verifyEmailCode, signInGoogle, pendingTelegram, startTelegram, pollTelegram, cancelTelegram, useAuth, type TgLogin } from '../sync/sync';
+import { syncEnabled, sendEmailCode, verifyEmailCode, signInGoogle, pendingTelegram, startTelegram, verifyTelegram, cancelTelegram, useAuth, type TgLogin } from '../sync/sync';
 import { LINKS } from '../config';
 
 export default function AuthScreen() {
@@ -27,32 +27,10 @@ export default function AuthScreen() {
   async function skip() { await s.updateSettings({ onboarded: true }); nav('/', { replace: true }); }
   function notConfigured() { toast.support('Синхронизация пока не подключена', 'Добавь ключи Supabase в .env (см. README). А пока всё хранится на этом устройстве.', [{ label: 'Продолжить без входа', onClick: skip }]); }
 
-  useEffect(() => {
-    if (step !== 'telegram' || !tg) return;
-    let alive = true, timer: ReturnType<typeof setTimeout> | undefined, inFlight = false;
-    const check = async () => {
-      clearTimeout(timer);
-      if (inFlight) return;
-      inFlight = true;
-      try {
-        const status = await pollTelegram(tg);
-        if (!alive) return;
-        if (status === 'ok') { toast.success('Вы вошли', 'Локальные задачи, история и XP объединятся с аккаунтом'); return; }
-        if (status === 'expired') { toast.info('Время на вход вышло', 'Начни заново'); setStep('start'); return; }
-      } catch (e) { console.warn('telegram login', e); }
-      finally { inFlight = false; }
-      if (alive) timer = setTimeout(check, 2000);
-    };
-    const onVisible = () => { if (document.visibilityState === 'visible') void check(); };
-    document.addEventListener('visibilitychange', onVisible);
-    void check();
-    return () => { alive = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
-  }, [step, tg]);
-
   async function telegram() {
     if (!syncEnabled) return notConfigured();
     setBusy(true);
-    try { setTg(await startTelegram()); setStep('telegram'); }
+    try { setTg(await startTelegram()); setCode(['', '', '', '', '', '']); setStep('telegram'); }
     catch (e) { toast.support('Telegram', e instanceof Error ? e.message : 'Нет связи с сервером'); }
     finally { setBusy(false); }
   }
@@ -68,12 +46,26 @@ export default function AuthScreen() {
   }
   async function verify(digits: string[]) {
     const token = digits.join('');
-    if (token.length !== 6) return;
+    if (token.length !== 6 || busy) return;
+    if (step === 'telegram') return void verifyTg(token);
     setBusy(true);
     const err = await verifyEmailCode(email, token);
     setBusy(false);
     if (err) { toast.support('Код не подошёл', 'Проверь цифры или запроси новый код.'); setCode(['', '', '', '', '', '']); refs.current[0]?.focus(); return; }
     toast.success('Вы вошли', 'Локальные задачи, история и XP объединятся с аккаунтом');
+  }
+  async function verifyTg(token: string) {
+    if (!tg) return;
+    setBusy(true);
+    const status = await verifyTelegram(tg, token).catch(() => 'offline' as const);
+    setBusy(false);
+    if (status === 'ok') { toast.success('Вы вошли', 'Локальные задачи, история и XP объединятся с аккаунтом'); return; }
+    setCode(['', '', '', '', '', '']);
+    if (status === 'expired') { toast.info('Код больше не действует', 'Начни вход заново'); setStep('start'); return; }
+    if (status === 'wrong') toast.support('Код не подошёл', 'Проверь цифры в сообщении бота.');
+    else if (status === 'nocode') toast.support('Кода ещё нет', 'Открой бота и нажми «Start».');
+    else toast.support('Telegram', 'Нет связи с сервером.');
+    refs.current[0]?.focus();
   }
   function onDigit(i: number, v: string) {
     const digits = v.replace(/\D/g, '');
@@ -85,6 +77,16 @@ export default function AuthScreen() {
 
   const bg = 'radial-gradient(70% 45% at 85% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%), radial-gradient(60% 40% at 0% 30%, color-mix(in srgb, var(--blue) 14%, transparent), transparent 70%), var(--bg)';
 
+  const cells = (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 8 }}>
+      {code.map((d, i) => (
+        <input key={i} ref={(el) => { refs.current[i] = el; }} className="field display num" inputMode="numeric" autoComplete={i === 0 ? 'one-time-code' : 'off'} maxLength={i === 0 ? 6 : 1}
+          value={d} onChange={(e) => onDigit(i, e.target.value)} onKeyDown={(e) => { if (e.key === 'Backspace' && !d && i > 0) refs.current[i - 1]?.focus(); }}
+          aria-label={`Цифра ${i + 1}`} style={{ height: 64, textAlign: 'center', fontSize: 26, padding: 0, borderColor: d ? 'rgba(255,255,255,.3)' : undefined }} />
+      ))}
+    </div>
+  );
+
   if (step !== 'start') {
     return (
       <div className="screen pad" style={{ minHeight: '100dvh', background: bg, display: 'flex', flexDirection: 'column', paddingBottom: 24 }}>
@@ -95,11 +97,11 @@ export default function AuthScreen() {
         {step === 'telegram' && tg ? (
           <>
             <h1 className="display" style={{ fontSize: 26, margin: '20px 0 8px' }}>Вход через Telegram</h1>
-            <p className="muted" style={{ margin: '0 0 20px' }}>Открой бота, нажми «Start», сверь код и подтверди вход.</p>
-            <div className="glass g-blue display num" style={{ fontSize: 44, letterSpacing: 10, textAlign: 'center', padding: '22px 0', borderRadius: 20 }}>{tg.code}</div>
-            <p className="muted" style={{ textAlign: 'center', marginTop: 16 }} role="status">Ждём подтверждения…</p>
+            <p className="muted" style={{ margin: '0 0 20px' }}>Открой бота и нажми «Start» — он пришлёт 6-значный код. Введи его здесь.</p>
+            <a className="btn btn-block" style={{ height: 56, background: '#2AABEE', color: '#fff', marginBottom: 20 }} href={tg.url} target="_blank" rel="noreferrer"><Send size={18} />Получить код в боте</a>
+            {cells}
             <div style={{ flex: 1 }} />
-            <a className="btn btn-block" style={{ height: 56, background: '#2AABEE', color: '#fff' }} href={tg.url} target="_blank" rel="noreferrer"><Send size={18} />Открыть Telegram</a>
+            {busy && <div className="muted" style={{ textAlign: 'center' }}>Проверяю…</div>}
           </>
         ) : step === 'email' ? (
           <>
@@ -113,13 +115,7 @@ export default function AuthScreen() {
           <>
             <h1 className="display" style={{ fontSize: 26, margin: '20px 0 8px' }}>Код из письма</h1>
             <p className="muted" style={{ margin: '0 0 24px' }}>Отправили на <b style={{ color: 'var(--text)' }}>{email}</b></p>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 8 }}>
-              {code.map((d, i) => (
-                <input key={i} ref={(el) => { refs.current[i] = el; }} className="field display num" inputMode="numeric" autoComplete={i === 0 ? 'one-time-code' : 'off'} maxLength={i === 0 ? 6 : 1}
-                  value={d} onChange={(e) => onDigit(i, e.target.value)} onKeyDown={(e) => { if (e.key === 'Backspace' && !d && i > 0) refs.current[i - 1]?.focus(); }}
-                  aria-label={`Цифра ${i + 1}`} style={{ height: 64, textAlign: 'center', fontSize: 26, padding: 0, borderColor: d ? 'rgba(255,255,255,.3)' : undefined }} />
-              ))}
-            </div>
+            {cells}
             <button className="btn-text" style={{ marginTop: 14, alignSelf: 'flex-start', padding: 0 }} disabled={resendIn > 0 || busy} onClick={sendCode}>{resendIn > 0 ? `Отправить повторно через 0:${String(resendIn).padStart(2, '0')}` : 'Отправить код повторно'}</button>
             <div className="glass g-blue row-flex" style={{ gap: 12, padding: 14, borderRadius: 20, marginTop: 20, alignItems: 'flex-start' }}>
               <RefreshCw size={18} color="var(--blue)" style={{ flex: 'none', marginTop: 2 }} />

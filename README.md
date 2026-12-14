@@ -78,7 +78,7 @@ supabase/schema.sql      таблица для синхронизации (вы�
 бонусы циклов не дублируются. Синхронизация — при входе, раз в 2 минуты, при возврате в приложение и при появлении сети.
 Подробная реляционная схема из дизайна лежит в `supabase/relational-schema.draft.sql` — для будущей серверной аналитики.
 
-**Telegram:** вход подтверждается в боте. Edge Function `supabase/functions/tg-auth`:
+**Telegram:** бот присылает 6-значный код, его вводят в приложении. Edge Function `supabase/functions/tg-auth`:
 1. создайте бота в BotFather и добавьте его токен в Supabase → Edge Functions → Secrets как `TELEGRAM_BOT_TOKEN`;
 2. `supabase functions deploy tg-auth`;
 3. один раз подключите вебхук: `POST <Project URL>/functions/v1/tg-auth` с телом `{"action":"setup"}`.

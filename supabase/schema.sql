@@ -32,7 +32,8 @@ alter table public.achieveit_docs add constraint achieveit_docs_size check (octe
 create table if not exists public.achieveit_tg_logins (
   id          text primary key,
   secret_hash text not null,
-  code        text not null,
+  code        text,                          -- хэш кода из бота
+  attempts    int  not null default 0,
   status      text not null default 'wait',
   tg_id       bigint,
   name        text,

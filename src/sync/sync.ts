@@ -78,8 +78,8 @@ export async function signInGoogle(): Promise<string | null> {
   return error?.message ?? null;
 }
 
-/* Telegram: вход подтверждается в боте, см. supabase/functions/tg-auth */
-export interface TgLogin { id: string; secret: string; code: string; url: string; until: number }
+/* Telegram: бот присылает код, см. supabase/functions/tg-auth */
+export interface TgLogin { id: string; secret: string; url: string; until: number }
 const TG_KEY = 'achieveit-tg-login';
 async function tgCall(body: object) {
   const r = await fetch(`${URL}/functions/v1/tg-auth`, { method: 'POST', headers: { apikey: KEY!, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -100,9 +100,9 @@ export async function startTelegram(): Promise<TgLogin> {
   localStorage.setItem(TG_KEY, JSON.stringify(t));
   return t;
 }
-export async function pollTelegram(t: TgLogin): Promise<'wait' | 'ok' | 'expired'> {
+export async function verifyTelegram(t: TgLogin, code: string): Promise<'ok' | 'wrong' | 'nocode' | 'expired'> {
   if (Date.now() > t.until) { cancelTelegram(); return 'expired'; }
-  const r = await tgCall({ action: 'poll', id: t.id, secret: t.secret });
+  const r = await tgCall({ action: 'verify', id: t.id, secret: t.secret, code });
   if (r.status === 'ok') {
     cancelTelegram();
     const c = await sb();
