@@ -4,6 +4,8 @@
 // Модель: local-first. Каждая запись (задача, событие, спринт, XP, награда, уведомление, настройки)
 // хранится в таблице achieveit_docs как JSON-документ. Слияние — по id, побеждает последнее изменение
 // (поле ts в документе). Схема — supabase/schema.sql.
+// Что скачивать, решает серверное время записи (server_at), а не ts: запись с телефона может
+// попасть в облако намного позже, чем была изменена.
 import { create } from 'zustand';
 import type { SupabaseClient, Session } from '@supabase/supabase-js';
 import { db } from '../db/db';
@@ -49,8 +51,16 @@ export async function initSync() {
     if (isNew) setTimeout(() => void syncNow(true), 0); // вне колбэка, иначе supabase-js блокируется
   });
   if (data.session) void syncNow();
-  setInterval(() => { if (useAuth.getState().userId && navigator.onLine) void syncNow(); }, 120000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && useAuth.getState().userId) void syncNow(); });
+  setInterval(() => { if (useAuth.getState().userId && navigator.onLine && document.visibilityState === 'visible') void syncNow(); }, 30000);
+  // при возврате — забрать, при сворачивании — успеть отправить
+  document.addEventListener('visibilitychange', () => { if (useAuth.getState().userId) void syncNow(); });
+  // локальное изменение отправляется сразу, не дожидаясь таймера
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  useStore.subscribe((s, p) => {
+    if (s.items === p.items && s.events === p.events && s.sprints === p.sprints && s.ledger === p.ledger && s.rewards === p.rewards && s.notifications === p.notifications) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (useAuth.getState().userId && navigator.onLine) void syncNow(); }, 2000);
+  });
   window.addEventListener('online', () => { if (useAuth.getState().userId) void syncNow(); });
 }
 
@@ -124,33 +134,42 @@ const tsOf = (kind: Kind, x: Record<string, unknown>): number =>
 
 let running = false;
 let failed = false;
+let again = false; // изменения во время идущей синхронизации — повторить после неё
 export async function syncNow(manual = false) {
   const c = await sb();
   const uid = useAuth.getState().userId;
-  if (!c || !uid || running) return;
+  if (!c || !uid) return;
+  if (running) { again = true; return; }
   running = true;
   useAuth.setState({ syncing: true });
   try {
     const st = useStore.getState();
+    const startedAt = Date.now();
     const since = manual ? 0 : st.settings.lastSyncAt ?? 0;
+    const cursor = manual ? undefined : st.settings.syncCursor;
+    const full = !cursor; // без курсора сверяем всё
+    // запас в минуту — на записи, которые ещё фиксировались в момент прошлого запроса
+    const after = new Date(cursor ? Date.parse(cursor) - 60000 : 0).toISOString();
+    let nextCursor = cursor;
     // 1. забрать изменения с сервера (до отправки, чтобы не затереть более новое)
     const remote: Doc[] = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await c.from('achieveit_docs').select('kind,id,data,ts,deleted').gt('ts', manual ? 0 : Math.max(0, since - 60000)).order('kind').order('id').range(from, from + 999);
+      const { data, error } = await c.from('achieveit_docs').select('kind,id,data,ts,deleted,server_at').gt('server_at', after).order('kind').order('id').range(from, from + 999);
       if (error) throw error;
       remote.push(...(data as Doc[]));
+      for (const r of data as { server_at: string }[]) if (!nextCursor || Date.parse(r.server_at) > Date.parse(nextCursor)) nextCursor = r.server_at;
       if (!data || data.length < 1000) break;
     }
     const remoteTs = new Map(remote.map((r) => [`${r.kind}:${r.id}`, r.ts]));
 
     // 2. отправить локальные изменения
     const local: Doc[] = [];
-    const add = (kind: Kind, arr: Record<string, unknown>[]) => { for (const x of arr) { const ts = tsOf(kind, x); if (ts > since || since === 0) local.push({ kind, id: x.id as string, data: x, ts, deleted: !!x.deleted }); } };
+    const add = (kind: Kind, arr: Record<string, unknown>[]) => { for (const x of arr) { const ts = tsOf(kind, x); if (full || ts > since) local.push({ kind, id: x.id as string, data: x, ts, deleted: !!x.deleted }); } };
     add('item', st.items as never); add('event', st.events as never); add('sprint', st.sprints as never); add('ledger', st.ledger as never);
     add('reward', st.rewards as never); add('notification', st.notifications as never);
-    const { lastSyncAt: _l, ...settings } = st.settings;
+    const { lastSyncAt: _l, syncCursor: _c, ...settings } = st.settings;
     // при первом входе на устройстве настройки берутся из аккаунта, а не наоборот
-    if (!(since === 0 || manual) || !remoteTs.has('settings:me')) local.push({ kind: 'settings', id: 'me', data: settings, ts: Date.now(), deleted: false });
+    if (!(since === 0 || full) || !remoteTs.has('settings:me')) local.push({ kind: 'settings', id: 'me', data: settings, ts: Date.now(), deleted: false });
     const outgoing = local.filter((d) => d.kind === 'settings' || d.ts > (remoteTs.get(`${d.kind}:${d.id}`) ?? -1));
     for (let i = 0; i < outgoing.length; i += 500) {
       const chunk = outgoing.slice(i, i + 500).map((d) => ({ user_id: uid, kind: d.kind, id: d.id, data: d.data, ts: d.ts, deleted: d.deleted }));
@@ -179,9 +198,9 @@ export async function syncNow(manual = false) {
     const patch: Parameters<typeof cur.replaceAll>[0] = {};
     if (items) patch.items = items; if (events) patch.events = events; if (sprints) patch.sprints = sprints;
     if (ledger) patch.ledger = ledger; if (rewards) patch.rewards = rewards; if (notifications) patch.notifications = notifications;
-    if (rs && since === 0) patch.settings = { ...cur.settings, ...(rs.data as object), onboarded: true, lastSyncAt: cur.settings.lastSyncAt };
+    if (rs && since === 0) patch.settings = { ...cur.settings, ...(rs.data as object), onboarded: true, lastSyncAt: cur.settings.lastSyncAt, syncCursor: cur.settings.syncCursor };
     if (Object.keys(patch).length) await cur.replaceAll(patch);
-    await useStore.getState().updateSettings({ lastSyncAt: Date.now() });
+    await useStore.getState().updateSettings({ lastSyncAt: startedAt, syncCursor: nextCursor });
     failed = false;
     if (manual) toast.info('Синхронизировано', `Отправлено ${outgoing.length}, получено ${remote.length}`);
   } catch (e) {
@@ -192,6 +211,7 @@ export async function syncNow(manual = false) {
   } finally {
     running = false;
     useAuth.setState({ syncing: false });
+    if (again) { again = false; setTimeout(() => void syncNow(), 0); }
   }
 }
 
