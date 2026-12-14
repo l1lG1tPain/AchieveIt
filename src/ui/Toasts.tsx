@@ -1,6 +1,14 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Zap, LifeBuoy, Info } from 'lucide-react';
-import { useUI } from '../store/ui';
+import { useEffect } from 'react';
+import { useUI, type ToastKind } from '../store/ui';
+import { play } from '../lib/sound';
+
+/** звук появления: у тостов успеха свой звук уже дал само действие */
+function Chime({ kind }: { kind: ToastKind }) {
+  useEffect(() => { if (kind !== 'success') play(kind === 'support' ? 'warning' : 'info'); }, [kind]);
+  return null;
+}
 
 export function Toasts() {
   const toasts = useUI((s) => s.toasts);
@@ -17,6 +25,7 @@ export function Toasts() {
             <motion.div key={t.id} layout className={`toast glass ${cls}`} role="status"
               initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.22 } }} exit={{ opacity: 0, y: -12, transition: { duration: 0.14 } }}
               onClick={() => !t.actions?.length && dismiss(t.id)}>
+              <Chime kind={t.kind} />
               <span className="ic" style={{ background: icBg, color: icColor }}><Ic size={20} /></span>
               <div className="grow">
                 <h4>{t.title}</h4>

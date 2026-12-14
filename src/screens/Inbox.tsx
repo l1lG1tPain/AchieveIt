@@ -9,6 +9,7 @@ import { toISO, todayISO, addDays } from '../core/dates';
 import { rescheduleAdvice } from '../core/logic';
 import { Empty } from '../ui/kit';
 import { SmartHeader } from '../ui/SmartHeader';
+import { play } from '../lib/sound';
 
 type F = 'all' | 'reminder' | 'reward' | 'tip';
 const ICON = { reminder: Bell, reward: Zap, tip: Target, sprint: Flag };
@@ -49,7 +50,7 @@ export default function InboxScreen() {
       <SmartHeader><header className="topbar">
         <button className="icon-btn" aria-label="Назад" onClick={() => (history.length > 1 ? nav(-1) : nav('/'))}><ArrowLeft size={20} /></button>
         <h1>Уведомления</h1>
-        <button style={{ color: 'var(--crimson-soft)', fontWeight: 600, fontSize: 14, minHeight: 44 }} onClick={() => s.readAll()} disabled={!s.notifications.some((n) => !n.readAt)}>Прочитать все</button>
+        <button style={{ color: 'var(--crimson-soft)', fontWeight: 600, fontSize: 14, minHeight: 44 }} onClick={() => { play('readAll'); void s.readAll(); }} disabled={!s.notifications.some((n) => !n.readAt)}>Прочитать все</button>
       </header></SmartHeader>
       <div className="pad">
         <div className="chips scroll" style={{ marginBottom: 6 }}>

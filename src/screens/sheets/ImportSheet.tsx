@@ -11,6 +11,7 @@ import type { DataState } from '../../store/store';
 import { db, uid } from '../../db/db';
 import { XP } from '../../core/xp';
 import { plural } from '../../core/dates';
+import { play } from '../../lib/sound';
 
 type Src = 'csv' | 'json' | 'ics';
 type Dup = 'skip' | 'replace' | 'both';
@@ -40,6 +41,7 @@ export function ImportSheet({ onClose }: { onClose: () => void }) {
         const r = itemsFromCSV(text); setParsed({ items: r.items, mapped: r.mapped });
       }
     } catch {
+      play('error');
       toast.support('Не получилось прочитать файл', 'Проверь формат: CSV с заголовками, JSON-бэкап AchieveIt или .ics');
       setParsed(null);
     }
@@ -83,6 +85,7 @@ export function ImportSheet({ onClose }: { onClose: () => void }) {
     }
     await s.init();
     setBusy(false);
+    play('success');
     toast.success('Импорт готов', `${added} ${plural(added, ['элемент', 'элемента', 'элементов'])} добавлено${ledgerAdds.length ? `, +${ledgerAdds.reduce((a, l) => a + l.xp, 0)} XP за прошлое` : ''}`);
     onClose();
   }

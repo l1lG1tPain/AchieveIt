@@ -145,5 +145,6 @@ export interface Settings {
   lastOpenDate: string | null;
   lastSyncAt: number | null;
   sound: boolean;
+  sfxPack: import('../lib/sound').SfxPack;
   endSound: 'gong' | 'bell' | 'soft';
 }

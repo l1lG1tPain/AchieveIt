@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { motion, useDragControls, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
+import { play } from '../lib/sound';
 
 const stack: symbol[] = [];
 
@@ -25,7 +26,8 @@ export function Sheet({ children, onClose, title, subtitle, footer, glow = 'crim
   useEffect(() => {
     const id = me.current;
     stack.push(id);
-    return () => { stack.splice(stack.indexOf(id), 1); };
+    play('open');
+    return () => { stack.splice(stack.indexOf(id), 1); play('close'); };
   }, []);
 
   useEffect(() => {

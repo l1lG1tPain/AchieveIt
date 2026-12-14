@@ -24,7 +24,7 @@ export function defaultSettings(): Settings {
     push: false, quietFrom: '23:00', quietTo: '08:00', defaultTimerMin: 50, defaultBreak: 'smart', weekStart: 1,
     onboarded: false, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Tashkent',
     userTags: [], userMeetingTypes: [], userCategories: [], createdAt: Date.now(), lastOpenDate: null, lastSyncAt: null,
-    sound: true, endSound: 'bell',
+    sound: true, endSound: 'bell', sfxPack: 'soft',
   };
 }
 

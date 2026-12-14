@@ -65,7 +65,8 @@ export const useBreak = create<BreakState>((set, get) => ({
     if (!b || stale(b)) return;
     write(null); set({ brk: null }); arm(null);
     if (b.min === b.advised) void useStore.getState().awardBreak();
-    void useStore.getState().notify({ kind: 'reminder', title: 'Перерыв закончился', body: 'Возвращаемся? Следующая задача уже ждёт.', dedupeKey: `break:${b.endAt}` }, true);
+    void useStore.getState().notify({ kind: 'reminder', title: 'Перерыв закончился', body: 'Возвращаемся? Следующая задача уже ждёт.', dedupeKey: `break:${b.endAt}` }, true, true);
+    play('breakEnd');
     playEnd();
     haptic(200);
     if (!useUI.getState().sheets.some((s) => s.type === 'break')) {

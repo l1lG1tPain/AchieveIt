@@ -8,8 +8,8 @@ import { useBreak } from '../store/brk';
 import { isStandalone } from '../lib/install';
 import { AkulkaBlock } from '../ui/AkulkaBlock';
 import { Picker, type PickRequest } from '../ui/pickers';
-import { END_SOUNDS, playEnd } from '../lib/sound';
-import { levelFromXp } from '../core/levels';
+import { END_SOUNDS, SFX_PACKS, playEnd, play, preview } from '../lib/sound';
+import { levelFromXp, NEON_LEVEL } from '../core/levels';
 import { MONTHS_GEN, fromISO, toISO, plural } from '../core/dates';
 import { focusElapsedMs } from '../core/logic';
 import { Segmented, Switch, Mascot } from '../ui/kit';
@@ -37,7 +37,7 @@ export default function ProfileScreen() {
   const focusH = Math.round(items.reduce((a, i) => a + focusElapsedMs(i.focus), 0) / 3600000);
   const title = currentTitle(s);
   const since = fromISO(toISO(new Date(st.createdAt)));
-  const neonUnlocked = lv.level >= 100;
+  const neonUnlocked = lv.level >= NEON_LEVEL;
 
   async function togglePush(v: boolean) {
     if (v) {
@@ -120,11 +120,18 @@ export default function ProfileScreen() {
             </span></div>
           <div className="settings-row"><span>Звуки</span><Switch checked={st.sound} onChange={(v) => s.updateSettings({ sound: v })} label="Звуки" /></div>
           {st.sound && (
+            <>
+            <div className="settings-row" style={{ flexWrap: 'wrap', paddingBlock: 10 }}><span>Стиль звуков</span>
+              <span className="chips" style={{ gap: 6 }}>
+                {SFX_PACKS.map((x) => <button key={x.value} className="chip sm" aria-pressed={(st.sfxPack ?? 'soft') === x.value} onClick={() => { void s.updateSettings({ sfxPack: x.value }); preview('done', x.value); }}>{x.label}</button>)}
+              </span>
+            </div>
             <div className="settings-row" style={{ flexWrap: 'wrap', paddingBlock: 10 }}><span>Конец таймера и перерыва</span>
               <span className="chips" style={{ gap: 6 }}>
                 {END_SOUNDS.map((x) => <button key={x.value} className="chip sm" aria-pressed={st.endSound === x.value} onClick={() => { void s.updateSettings({ endSound: x.value }); playEnd(x.value); }}>{x.label}</button>)}
               </span>
             </div>
+            </>
           )}
           <button className="settings-row" onClick={cycleTimer}><span>Таймер по умолчанию</span><span className="val">{st.defaultTimerMin} мин</span></button>
           <button className="settings-row" onClick={cycleBreak}><span>Перерыв по умолчанию</span><span className="val">{st.defaultBreak === 'smart' ? 'Умный · 5–15 мин' : `${st.defaultBreak} мин`}</span></button>
@@ -140,8 +147,8 @@ export default function ProfileScreen() {
           <div className="settings-row"><span>Google Календарь</span><span className="badge" style={{ background: 'rgba(110,160,255,.16)', color: 'var(--blue-soft)' }}>скоро</span></div>
           <div className="settings-row"><span>Экспорт истории</span>
             <span className="row-flex" style={{ gap: 6 }}>
-              <button className="chip sm" onClick={() => download(`achieveit-${toISO(new Date())}.csv`, exportCSV(s), 'text/csv;charset=utf-8')}>CSV</button>
-              <button className="chip sm" onClick={() => download(`achieveit-backup-${toISO(new Date())}.json`, exportJSON(s), 'application/json')}>JSON</button>
+              <button className="chip sm" onClick={() => { download(`achieveit-${toISO(new Date())}.csv`, exportCSV(s), 'text/csv;charset=utf-8'); play('success'); }}>CSV</button>
+              <button className="chip sm" onClick={() => { download(`achieveit-backup-${toISO(new Date())}.json`, exportJSON(s), 'application/json'); play('success'); }}>JSON</button>
             </span></div>
           <button className="settings-row" onClick={() => openSheet({ type: 'import' })}><span>Импорт данных</span><span className="val">CSV · JSON · .ics<ChevronRight size={16} /></span></button>
           <button className="settings-row" style={{ color: 'var(--crimson-soft)' }} onClick={async () => {
@@ -159,7 +166,7 @@ export default function ProfileScreen() {
         )}
         <AkulkaBlock />
 
-        {auth.email && <button className="btn btn-ghost btn-block" style={{ marginTop: 16 }} onClick={async () => { await signOut(); toast.info('Вы вышли', 'Данные остались на этом устройстве'); }}>Выйти</button>}
+        {auth.email && <button className="btn btn-ghost btn-block" style={{ marginTop: 16 }} onClick={async () => { await signOut(); play('logout'); toast.info('Вы вышли', 'Данные остались на этом устройстве'); }}>Выйти</button>}
         <div className="dim" style={{ textAlign: 'center', fontSize: 12, margin: '16px 0' }}>AchieveIt {APP_VERSION} · сделано в {STUDIO}</div>
       </div>
       <Picker req={req} onClose={() => setReq(null)} />

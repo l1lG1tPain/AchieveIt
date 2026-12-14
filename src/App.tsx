@@ -51,7 +51,7 @@ export function App() {
     document.getElementById('fav32')?.setAttribute('href', neon ? '/icons-neon/favicon-32.png' : '/icons/favicon-32.png');
     document.getElementById('apple-icon')?.setAttribute('href', neon ? '/icons-neon/apple-touch-icon.png' : '/icons/apple-touch-icon.png');
   }, [settings.appIcon]);
-  useEffect(() => { configureSound(settings.sound, settings.endSound); }, [settings.sound, settings.endSound]);
+  useEffect(() => { configureSound(settings.sound, settings.endSound, settings.sfxPack ?? 'soft'); }, [settings.sound, settings.endSound, settings.sfxPack]);
   // iOS игнорирует user-scalable=no — глушим жест щипка
   useEffect(() => {
     const stop = (e: Event) => e.preventDefault();

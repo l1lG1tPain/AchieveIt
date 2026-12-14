@@ -14,6 +14,7 @@ import { todayISO, addDays, fmtWdDay, WD_SHORT, weekdayMon, fromISO, addMinHM, h
 import { addUnique, difficultyHint, sprintForDate, REPEAT_LABEL } from '../../core/logic';
 import { xpPreview } from '../../core/xp';
 import { uid } from '../../db/db';
+import { play } from '../../lib/sound';
 
 const KIND_TABS: { v: ItemKind; l: string; c: string; round?: boolean }[] = [
   { v: 'task', l: 'Задача', c: 'var(--crimson)' },
@@ -171,7 +172,7 @@ export function NewItemSheet({ kind: initialKind = 'task', date: initialDate, ed
           <div className="glass g-amber row-flex" style={{ gap: 12, padding: '12px 12px 12px 14px', borderRadius: 20, marginTop: 10 }}>
             <Target size={20} color="var(--amber)" style={{ flex: 'none' }} />
             <span className="grow" style={{ fontSize: 13, color: '#FFE2B0' }}>Похожие «{hint.label}» занимали ~{hint.suggestMin} мин. Советую сложность {hint.suggestDifficulty}.</span>
-            <button className="btn btn-xs" style={{ background: 'var(--amber)', color: 'var(--amber-ink)', height: 36 }} onClick={() => { setDifficulty(hint.suggestDifficulty); setDuration(hint.suggestMin); setTimerMode('timer'); setHintDismissed(true); }}>Принять</button>
+            <button className="btn btn-xs" style={{ background: 'var(--amber)', color: 'var(--amber-ink)', height: 36 }} onClick={() => { play('aiAccept'); setDifficulty(hint.suggestDifficulty); setDuration(hint.suggestMin); setTimerMode('timer'); setHintDismissed(true); }}>Принять</button>
           </div>
         )}
 
@@ -246,7 +247,7 @@ export function NewItemSheet({ kind: initialKind = 'task', date: initialDate, ed
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0,1fr))', gap: 8 }}>
               {[1, 2, 3, 4, 5].map((d) => (
-                <button key={d} className={difficulty === d ? 'g-hot' : 'g-row'} aria-pressed={difficulty === d} aria-label={`Сложность ${d}, ${DIFFICULTY_LABEL[d]}`} onClick={() => setDifficulty(d)}
+                <button key={d} className={difficulty === d ? 'g-hot' : 'g-row'} aria-pressed={difficulty === d} aria-label={`Сложность ${d}, ${DIFFICULTY_LABEL[d]}`} onClick={() => { play('select'); setDifficulty(d); }}
                   style={{ borderRadius: 18, height: 60, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, border: difficulty === d ? undefined : '1px solid rgba(255,255,255,.06)', boxShadow: difficulty === d ? undefined : 'none' }}>
                   <DifficultySteps value={d} active={difficulty === d} />
                   <span className="display" style={{ fontSize: 16 }}>{d}</span>

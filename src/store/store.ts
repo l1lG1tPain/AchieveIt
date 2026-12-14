@@ -9,9 +9,9 @@ import {
   sprintResult, MAX_PAUSES, activeSprint, isOpen, rescheduleAdvice, dayLoad,
 } from '../core/logic';
 import { xpForDone, XP, type XpResult } from '../core/xp';
-import { levelFromXp } from '../core/levels';
+import { levelFromXp, NEON_LEVEL } from '../core/levels';
 import { toast } from './ui';
-import { play } from '../lib/sound';
+import { play, quietly } from '../lib/sound';
 
 export interface DataState {
   ready: boolean;
@@ -32,7 +32,7 @@ interface Actions {
   logEvent: (itemId: string, type: EventType, payload?: Record<string, unknown>, at?: number) => Promise<void>;
 
   startFocus: (id: string) => Promise<void>;
-  pauseFocus: (id: string) => Promise<boolean>;
+  pauseFocus: (id: string, quiet?: boolean) => Promise<boolean>;
   resumeFocus: (id: string) => Promise<void>;
   addTime: (id: string, min: number) => Promise<void>;
   shiftDeadline: (id: string, min: number) => Promise<void>;
@@ -50,7 +50,7 @@ interface Actions {
   claimReward: (id: string) => Promise<boolean>;
   deleteReward: (id: string) => Promise<void>;
 
-  notify: (n: Omit<AppNotification, 'id' | 'createdAt' | 'readAt'>, system?: boolean) => Promise<void>;
+  notify: (n: Omit<AppNotification, 'id' | 'createdAt' | 'readAt'>, system?: boolean, quiet?: boolean) => Promise<void>;
   markRead: (id: string) => Promise<void>;
   readAll: () => Promise<void>;
   removeNotification: (id: string) => Promise<void>;
@@ -97,7 +97,7 @@ export const useStore = create<Store>((set, get) => ({
     const settings = { ...defaultSettings(), ...(st ?? {}) };
     if (!st) await db.settings.put(settings);
     set({ ready: true, items, events, sprints, ledger, notifications, rewards, settings });
-    await get().runDaily();
+    await quietly(() => get().runDaily());
   },
 
   async logEvent(itemId, type, payload, at = Date.now()) {
@@ -154,7 +154,7 @@ export const useStore = create<Store>((set, get) => ({
   async startFocus(id) {
     const s = get();
     // остановить другие активные
-    for (const o of s.items) if (o.id !== id && o.focus?.running) await get().pauseFocus(o.id);
+    for (const o of s.items) if (o.id !== id && o.focus?.running) await get().pauseFocus(o.id, true);
     const it = get().items.find((i) => i.id === id);
     if (!it) return;
     const f = it.focus ?? emptyFocus();
@@ -167,11 +167,11 @@ export const useStore = create<Store>((set, get) => ({
       focus: { ...f, running: true, segmentStart: Date.now(), pauseStartedAt: null },
     }, { type: first ? 'started' : 'resumed', payload: first ? { mode: it.timerMode, durationMin: it.durationMin } : undefined });
   },
-  async pauseFocus(id) {
+  async pauseFocus(id, quiet) {
     const it = get().items.find((i) => i.id === id);
     if (!it?.focus?.running) return false;
     const f = it.focus;
-    play('pause');
+    if (!quiet) play('pause');
     await get().patchItem(id, {
       status: 'paused',
       focus: { ...f, running: false, accumulatedMs: focusElapsedMs(f), segmentStart: null, pausesUsed: f.pausesUsed + 1, pauseStartedAt: Date.now() },
@@ -181,6 +181,7 @@ export const useStore = create<Store>((set, get) => ({
   async resumeFocus(id) {
     const it = get().items.find((i) => i.id === id);
     if (!it?.focus || it.focus.running) return;
+    play('resume');
     const pauseMin = it.focus.pauseStartedAt ? Math.round((Date.now() - it.focus.pauseStartedAt) / 60000) : 0;
     await get().patchItem(id, { status: 'in_progress', focus: { ...it.focus, running: true, segmentStart: Date.now(), pauseStartedAt: null } }, { type: 'resumed', payload: { pauseMin } });
   },
@@ -188,12 +189,14 @@ export const useStore = create<Store>((set, get) => ({
     const it = get().items.find((i) => i.id === id);
     if (!it) return;
     const f = it.focus ?? emptyFocus();
+    play('addtime');
     await get().patchItem(id, { focus: { ...f, addedMin: f.addedMin + min } }, { type: 'time_added', payload: { minutes: min } });
   },
   async shiftDeadline(id, min) {
     const it = get().items.find((i) => i.id === id);
     if (!it) return;
     const f = it.focus ?? emptyFocus();
+    play('addtime');
     await get().patchItem(id, { focus: { ...f, deadlineShiftMin: f.deadlineShiftMin + min } }, { type: 'deadline_moved', payload: { minutes: min } });
   },
 
@@ -217,7 +220,8 @@ export const useStore = create<Store>((set, get) => ({
     // серия, считая сегодняшнее выполнение
     const streakDays = streak.todayDone ? streak.days : streak.days + (it.kind === 'task' ? 1 : 0);
     const r = xpForDone(it, { focusMin, onTime, streakDays, tasksWithXpToday, hasNote: false, hasProof: false });
-    const lvBefore = levelFromXp(xpTotal(s)).level;
+    const before = levelFromXp(xpTotal(s));
+    const lvBefore = before.level;
     const f = it.focus ? { ...it.focus, running: false, accumulatedMs: focusElapsedMs(it.focus, now), segmentStart: null } : null;
     await get().patchItem(id, {
       status: 'done', doneAt: now, actualMin: f ? Math.max(1, focusMin) : it.actualMin, xpAwarded: r.total, focus: f,
@@ -232,15 +236,25 @@ export const useStore = create<Store>((set, get) => ({
       await get().saveItem({ ...stripForCopy(it), date: next }, { silent: true });
     }
     // день закрыт полностью
-    await checkDayClosed(today);
+    const dayBonus = await checkDayClosed(today);
     const lvAfter = levelFromXp(xpTotal(get())).level;
-    play(lvAfter > lvBefore ? 'level' : 'done');
     if (lvAfter > lvBefore) {
       const info = levelFromXp(xpTotal(get()));
       toast.success(`Новый уровень — ${lvAfter}!`, `${info.rankLabel}. Так держать`);
-      await get().notify({ kind: 'reward', title: `Уровень ${lvAfter}`, body: `Ты теперь ${info.rankLabel}.` });
+      await get().notify({ kind: 'reward', title: `Уровень ${lvAfter}`, body: `Ты теперь ${info.rankLabel}.` }, false, true);
     }
-    await checkTitles();
+    const newTitles = await checkTitles();
+    const after = levelFromXp(xpTotal(get()));
+    const streakGrew = !streak.todayDone && streak.days > 0 && streakOf(get()).todayDone;
+    play(
+      lvBefore < NEON_LEVEL && after.level >= NEON_LEVEL ? 'unlock'
+        : after.rank.no !== before.rank.no || after.division !== before.division ? 'rank'
+        : after.level > lvBefore ? 'level'
+        : newTitles ? 'title'
+        : dayBonus ? 'bonus'
+        : streakGrew ? 'streak'
+        : r.capped ? 'blocked' : 'done',
+    );
     return r;
   },
 
@@ -268,6 +282,7 @@ export const useStore = create<Store>((set, get) => ({
     const entries = get().ledger.filter((l) => l.itemId === id && l.source !== 'undo');
     const xp = entries.reduce((a, l) => a + l.xp, 0), coins = entries.reduce((a, l) => a + l.coins, 0);
     if (xp || coins) await addLedger('undo', -xp, -coins, id);
+    play('undo');
     await get().patchItem(id, { status: it.focus && it.focus.accumulatedMs > 0 ? 'paused' : 'planned', doneAt: null, xpAwarded: 0 }, { type: 'reopened' });
   },
 
@@ -282,6 +297,7 @@ export const useStore = create<Store>((set, get) => ({
     const it = get().items.find((i) => i.id === id);
     if (!it) return;
     const f = it.focus ? { ...it.focus, running: false, accumulatedMs: focusElapsedMs(it.focus), segmentStart: null, pausesUsed: 0, addedMin: 0, overtimeLogged: false } : null;
+    play('fail');
     await get().logEvent(id, 'failed', { reason_text: reason, reason_chips: chips });
     if (action === 'tomorrow') {
       const to = addDays(todayISO(), 1);
@@ -296,6 +312,7 @@ export const useStore = create<Store>((set, get) => ({
   async moveItem(id, date) {
     const it = get().items.find((i) => i.id === id);
     if (!it) return;
+    play('move');
     await get().patchItem(id, { date, status: it.status === 'failed' || it.status === 'moved' ? 'planned' : it.status, movedCount: it.movedCount + (it.date && it.date !== date ? 1 : 0) }, { type: 'moved_manual', payload: { from: it.date, to: date } });
   },
 
@@ -303,10 +320,11 @@ export const useStore = create<Store>((set, get) => ({
 
   /* ---------- спринты ---------- */
   async createSprint(p) {
+    play('sprint');
     const now = Date.now();
     const sp: Sprint = { ...p, id: uid(), itemIds: [], finishedAt: null, resultPct: null, bonusXp: null, createdAt: now, updatedAt: now };
     // одновременно активен только один спринт
-    for (const o of get().sprints) if (!o.finishedAt) await finishSprint(o.id, true);
+    for (const o of get().sprints) if (!o.finishedAt) await finishSprint(o.id, true, true);
     const end = sprintEnd(sp);
     sp.itemIds = get().items.filter((i) => !i.deleted && i.kind === 'task' && i.date && i.date >= sp.startDate && i.date <= end).map((i) => i.id);
     await db.sprints.put(sp);
@@ -324,29 +342,32 @@ export const useStore = create<Store>((set, get) => ({
     const r: CustomReward = { id: uid(), title, cost, claimedAt: null, createdAt: Date.now() };
     await db.rewards.put(r);
     set((s) => ({ rewards: [...s.rewards, r] }));
+    play('rewardAdd');
   },
   async claimReward(id) {
     const r = get().rewards.find((x) => x.id === id);
-    if (!r || coinsTotal(get()) < r.cost) return false;
+    if (!r || coinsTotal(get()) < r.cost) { play('blocked'); return false; }
     await addLedger('reward', 0, -r.cost, null);
     const upd = { ...r, claimedAt: Date.now() };
     await db.rewards.put(upd);
     set((s) => ({ rewards: s.rewards.map((x) => (x.id === id ? upd : x)) }));
-    play('level');
+    play('rewardClaim');
     toast.success('Награда твоя', `«${r.title}» — заслужено`);
     return true;
   },
   async deleteReward(id) {
+    play('delete');
     await db.rewards.delete(id);
     set((s) => ({ rewards: s.rewards.filter((x) => x.id !== id) }));
   },
 
   /* ---------- уведомления ---------- */
-  async notify(n, system = false) {
+  async notify(n, system = false, quiet = false) {
     if (n.dedupeKey && get().notifications.some((x) => x.dedupeKey === n.dedupeKey)) return;
     const full: AppNotification = { ...n, id: uid(), createdAt: Date.now(), readAt: null };
     await db.notifications.put(full);
     set((s) => ({ notifications: [...s.notifications, full] }));
+    if (!quiet && !inQuietHours(get().settings)) play('inbox');
     if (system) void showSystemNotification(full, get().settings);
   },
   async markRead(id) {
@@ -363,6 +384,7 @@ export const useStore = create<Store>((set, get) => ({
     set({ notifications: upd });
   },
   async removeNotification(id) {
+    play('delete');
     await db.notifications.delete(id);
     set((s) => ({ notifications: s.notifications.filter((x) => x.id !== id) }));
   },
@@ -383,8 +405,9 @@ export const useStore = create<Store>((set, get) => ({
       for (const m of moved) {
         await get().patchItem(m.item.id, m.item, { type: 'moved_auto', payload: { from: m.fromDate, to: today } });
       }
+      play('move');
       const names = moved.slice(0, 2).map((m) => `«${m.item.title}»`).join(' и ');
-      await get().notify({ kind: 'reminder', title: `${moved.length} ${plural(moved.length, ['задача перенесена', 'задачи перенесены', 'задач перенесено'])}`, body: `${names}${moved.length > 2 ? ' и другие' : ''} переехали на сегодня.`, dedupeKey: `carry:${today}` });
+      await get().notify({ kind: 'reminder', title: `${moved.length} ${plural(moved.length, ['задача перенесена', 'задачи перенесены', 'задач перенесено'])}`, body: `${names}${moved.length > 2 ? ' и другие' : ''} переехали на сегодня.`, dedupeKey: `carry:${today}` }, false, true);
       toast.info(`${moved.length} ${plural(moved.length, ['задача', 'задачи', 'задач'])} переехали на сегодня`, 'Незакрытое со вчера — без потери серии');
     }
     // 2. завершить истёкшие спринты
@@ -457,7 +480,7 @@ async function attachToSprint(sprintId: string, itemId: string) {
   useStore.setState((s) => ({ sprints: s.sprints.map((x) => (x.id === sprintId ? upd : x)) }));
 }
 
-async function finishSprint(id: string, early = false) {
+async function finishSprint(id: string, early = false, quiet = false) {
   const st = useStore.getState();
   const sp = st.sprints.find((x) => x.id === id);
   if (!sp || sp.finishedAt) return;
@@ -471,16 +494,18 @@ async function finishSprint(id: string, early = false) {
     kind: 'sprint', title: `Спринт «${sp.name}»: ${r.pct}%`,
     body: bonus ? `Цель ${sp.goalPct}% взята — +${bonus} XP.` : `Выполнено ${r.done} из ${r.total}. Хвосты переехали дальше — без вины.`,
     dedupeKey: 'sprint-end:' + id,
-  }, true);
+  }, true, quiet || !!bonus);
+  if (bonus && !quiet) play('bonus');
 }
 
 async function checkDayClosed(date: string) {
   const items = itemsForDate(useStore.getState().items, date);
-  if (items.length < 2 || items.some((i) => i.status !== 'done')) return;
+  if (items.length < 2 || items.some((i) => i.status !== 'done')) return false;
   const key = 'day:' + date;
-  if (hasPeriod(key)) return;
+  if (hasPeriod(key)) return false;
   await addLedger('day', XP.dayClosed, 5, null, key);
   toast.success('День закрыт полностью', `+${XP.dayClosed} XP — всё из плана сделано`);
+  return true;
 }
 
 function periodPct(items: Item[], from: string, to: string) {
@@ -500,7 +525,8 @@ async function settlePeriods(today: string) {
     if (p.total >= 3 && p.pct >= 0.8) {
       const xp = p.pct >= 1 ? XP.week100 : XP.week80;
       await addLedger('week', xp, Math.round(xp * XP.coinsRate), null, 'week:' + lastWeek);
-      await useStore.getState().notify({ kind: 'reward', title: `Неделя закрыта на ${Math.round(p.pct * 100)}%`, body: `+${xp} XP за неделю ${fmtDayMonth(lastWeek)} — ${p.done} из ${p.total} задач.`, dedupeKey: 'weekn:' + lastWeek }, true);
+      await useStore.getState().notify({ kind: 'reward', title: `Неделя закрыта на ${Math.round(p.pct * 100)}%`, body: `+${xp} XP за неделю ${fmtDayMonth(lastWeek)} — ${p.done} из ${p.total} задач.`, dedupeKey: 'weekn:' + lastWeek }, true, true);
+      play('bonus');
     }
   }
   // прошлый месяц
@@ -511,6 +537,7 @@ async function settlePeriods(today: string) {
     if (p.total >= 10 && p.pct >= 0.8) {
       const xp = p.pct >= 1 ? XP.month100 : XP.month80;
       await addLedger('month', xp, Math.round(xp * XP.coinsRate), null, 'month:' + lastMonth);
+      play('bonus');
     }
   }
 }
@@ -521,12 +548,13 @@ export async function checkTitles(silent = false) {
   const st = useStore.getState();
   const fresh = computeTitles(st).filter((t) => t.earned && !st.notifications.some((n) => n.dedupeKey === `title:${t.track}:${t.tier}`));
   for (const t of fresh) {
-    await useStore.getState().notify({ kind: 'reward', title: `Звание «${t.title}»`, body: t.desc, dedupeKey: `title:${t.track}:${t.tier}` });
+    await useStore.getState().notify({ kind: 'reward', title: `Звание «${t.title}»`, body: t.desc, dedupeKey: `title:${t.track}:${t.tier}` }, false, true);
   }
   // тостер — только за одно звание, чтобы не засыпать экран
-  if (silent) return;
+  if (silent) return 0;
   if (fresh.length === 1) toast.success(`Звание «${fresh[0].title}»`, fresh[0].desc);
   else if (fresh.length > 1) toast.success(`Новые звания: ${fresh.length}`, fresh.map((t) => t.title).join(', '));
+  return fresh.length;
 }
 
 /* ---------- системные уведомления ---------- */

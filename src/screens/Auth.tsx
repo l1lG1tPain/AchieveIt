@@ -7,6 +7,7 @@ import { toast } from '../store/ui';
 import { Mascot } from '../ui/kit';
 import { syncEnabled, sendEmailCode, verifyEmailCode, signInGoogle, pendingTelegram, startTelegram, verifyTelegram, cancelTelegram, useAuth, type TgLogin } from '../sync/sync';
 import { LINKS } from '../config';
+import { play } from '../lib/sound';
 
 export default function AuthScreen() {
   const nav = useNavigate();
@@ -21,7 +22,8 @@ export default function AuthScreen() {
   const refs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => { if (resendIn <= 0) return; const t = setTimeout(() => setResendIn(resendIn - 1), 1000); return () => clearTimeout(t); }, [resendIn]);
-  useEffect(() => { if (auth.userId) void finish(); }, [auth.userId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const wasIn = useRef(!!auth.userId);
+  useEffect(() => { if (auth.userId) { if (!wasIn.current) play('login'); void finish(); } }, [auth.userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function finish() { await s.updateSettings({ onboarded: true }); nav('/', { replace: true }); }
   async function skip() { await s.updateSettings({ onboarded: true }); nav('/', { replace: true }); }

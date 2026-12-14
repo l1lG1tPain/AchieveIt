@@ -9,6 +9,7 @@ import type { SupabaseClient, Session } from '@supabase/supabase-js';
 import { db } from '../db/db';
 import { useStore } from '../store/store';
 import { toast } from '../store/ui';
+import { play } from '../lib/sound';
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -122,6 +123,7 @@ const tsOf = (kind: Kind, x: Record<string, unknown>): number =>
   (x.updatedAt as number) ?? (kind === 'reward' ? Math.max((x.createdAt as number) ?? 0, (x.claimedAt as number) ?? 0) : (x.at as number) ?? (x.createdAt as number) ?? (x.readAt as number) ?? 0);
 
 let running = false;
+let failed = false;
 export async function syncNow(manual = false) {
   const c = await sb();
   const uid = useAuth.getState().userId;
@@ -180,9 +182,12 @@ export async function syncNow(manual = false) {
     if (rs && since === 0) patch.settings = { ...cur.settings, ...(rs.data as object), onboarded: true, lastSyncAt: cur.settings.lastSyncAt };
     if (Object.keys(patch).length) await cur.replaceAll(patch);
     await useStore.getState().updateSettings({ lastSyncAt: Date.now() });
+    failed = false;
     if (manual) toast.info('Синхронизировано', `Отправлено ${outgoing.length}, получено ${remote.length}`);
   } catch (e) {
     console.warn('sync failed', e);
+    if (!failed || manual) play('error'); // фоновые повторы не пищат
+    failed = true;
     toast.info('Не удалось синхронизировать — попробуем ещё раз', navigator.onLine ? 'Работа продолжается локально' : 'Нет сети, данные сохранены на устройстве');
   } finally {
     running = false;

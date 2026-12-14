@@ -5,7 +5,7 @@ import { ChevronDown } from 'lucide-react';
 import { useStore, liveItems } from '../store/store';
 import { todayISO, addDays, addMonths, startOfMonth, startOfWeek, fromISO, fmtWdDay, diffDays, daysInMonth, weekdayMon, plural, pad, MONTHS, WD_SHORT } from '../core/dates';
 import { dayLoad, loadLevel } from '../core/logic';
-import { haptic } from '../lib/sound';
+import { haptic, play } from '../lib/sound';
 import { Dot } from './kit';
 
 const WEEK_H = 104, CELL_H = 56, GAP = 6, HEAD_H = 22, SEG_W = 72;
@@ -82,6 +82,7 @@ export function WeekMonthCalendar({ sel, onSel }: { sel: string; onSel: (d: stri
     pan.current.axis = Math.abs(info.offset.x) > Math.abs(info.offset.y) ? 'x' : 'y';
     pan.current.from = p.get();
     p.stop(); over.stop();
+    if (pan.current.axis === 'y') play('dragStart');
   }
   function onPan(_: PointerEvent, info: PanInfo) {
     if (Math.hypot(info.offset.x, info.offset.y) > 8) pan.current.moved = true;
@@ -96,6 +97,7 @@ export function WeekMonthCalendar({ sel, onSel }: { sel: string; onSel: (d: stri
     setDragging(false);
     const { axis, from } = pan.current;
     if (axis === 'x') { settle(open ? 1 : 0); if (Math.abs(info.offset.x) > 50) flip(info.offset.x < 0 ? 1 : -1); return; }
+    play('drop');
     const v = info.velocity.y;
     const at = reduce ? from + info.offset.y / range : p.get();
     settle(v > 600 ? 1 : v < -600 ? 0 : at > 0.5 ? 1 : 0);

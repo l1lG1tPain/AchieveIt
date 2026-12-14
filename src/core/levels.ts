@@ -9,6 +9,8 @@ export interface TitleTier { tier: 'bronze' | 'silver' | 'gold' | 'diamond'; tit
 export interface TitleTrack { track: string; tiers: TitleTier[] }
 
 export const MAX_LEVEL = 333;
+/** ранг «Молот»: открывается неоновая иконка */
+export const NEON_LEVEL = 100;
 
 export const LEVELS: LevelRow[] = levelsCsv.trim().split(/\r?\n/).slice(1).map((line) => {
   const [level, xpToReach, xpToNext, rankNo, rank, division] = line.split(',');

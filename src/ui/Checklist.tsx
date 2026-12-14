@@ -20,7 +20,7 @@ export function Checklist({ items, onChange, checkable }: { items: Subtask[]; on
         <div key={st.id} className="check-row">
           {checkable ? (
             <button type="button" aria-label={st.done ? `Снять отметку: ${st.title}` : `Отметить: ${st.title}`} aria-pressed={st.done}
-              onClick={() => { if (!st.done) play('tick'); onChange((prev) => prev.map((x) => (x.id === st.id ? { ...x, done: !x.done } : x))); }}>
+              onClick={() => { play(st.done ? 'untick' : 'tick'); onChange((prev) => prev.map((x) => (x.id === st.id ? { ...x, done: !x.done } : x))); }}>
               <span className={`check ${st.done ? 'done' : ''}`} style={{ width: 22, height: 22, borderRadius: 7 }}><Check size={14} strokeWidth={3} /></span>
             </button>
           ) : <span className="check" style={{ width: 16, height: 16, borderRadius: 5 }} />}

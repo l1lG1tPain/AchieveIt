@@ -4,6 +4,7 @@ import { Check, Users, Bell } from 'lucide-react';
 import type { Item } from '../core/types';
 import { useStore, xpTotal } from '../store/store';
 import { levelFromXp } from '../core/levels';
+import { play } from '../lib/sound';
 
 export function Segmented<T extends string | number>({ value, options, onChange, size, className, label }: {
   value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; size?: 'sm' | 'lg'; className?: string; label?: string;
@@ -18,7 +19,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
 }
 
 export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return <button type="button" role="switch" aria-checked={checked} aria-label={label} className="switch" onClick={() => onChange(!checked)} />;
+  return <button type="button" role="switch" aria-checked={checked} aria-label={label} className="switch" onClick={() => { play(checked ? 'toggleOff' : 'toggleOn'); onChange(!checked); }} />;
 }
 
 export function DifficultyBars({ value, size = 10, color }: { value: number | null; size?: number; color?: string }) {

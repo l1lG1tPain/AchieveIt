@@ -16,6 +16,7 @@ import { WeekMonthCalendar } from '../ui/WeekMonthCalendar';
 import { BreakCard } from '../ui/BreakCard';
 import { SmartHeader } from '../ui/SmartHeader';
 import { seedDemo } from '../store/demo';
+import { quietly } from '../lib/sound';
 
 type Filter = 'all' | 'task' | 'meeting' | 'reminder';
 
@@ -209,7 +210,7 @@ export function DayPlan({ date, desktop }: { date: string; desktop?: boolean }) 
             action={
               <div className="col" style={{ gap: 8, alignItems: 'center', marginTop: 6 }}>
                 <button className="btn btn-primary btn-sm" onClick={() => openSheet({ type: 'new', kind: filter === 'all' ? 'task' : filter, date })}>Добавить</button>
-                {!hasAny && <button className="btn-text" onClick={() => void seedDemo()}><Sparkles size={14} style={{ verticalAlign: -2, marginRight: 6 }} />Заполнить примером</button>}
+                {import.meta.env.DEV && !hasAny && <button className="btn-text" onClick={() => void quietly(seedDemo)}><Sparkles size={14} style={{ verticalAlign: -2, marginRight: 6 }} />Заполнить примером</button>}
               </div>
             }
           />
