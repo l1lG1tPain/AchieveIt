@@ -1,0 +1,227 @@
+[
+  {
+    "track": "Задачи",
+    "tiers": [
+      {
+        "tier": "bronze",
+        "title": "Исполнитель",
+        "threshold": 50
+      },
+      {
+        "tier": "silver",
+        "title": "Мастер дела",
+        "threshold": 500
+      },
+      {
+        "tier": "gold",
+        "title": "Машина",
+        "threshold": 2000
+      },
+      {
+        "tier": "diamond",
+        "title": "Неудержимый",
+        "threshold": 10000
+      }
+    ]
+  },
+  {
+    "track": "Встречи",
+    "tiers": [
+      {
+        "tier": "bronze",
+        "title": "Собеседник",
+        "threshold": 25
+      },
+      {
+        "tier": "silver",
+        "title": "Переговорщик",
+        "threshold": 100
+      },
+      {
+        "tier": "gold",
+        "title": "Дипломат",
+        "threshold": 400
+      },
+      {
+        "tier": "diamond",
+        "title": "Посол",
+        "threshold": 1500
+      }
+    ]
+  },
+  {
+    "track": "Серия (дней подряд)",
+    "tiers": [
+      {
+        "tier": "bronze",
+        "title": "Искра",
+        "threshold": 7
+      },
+      {
+        "tier": "silver",
+        "title": "Пламя",
+        "threshold": 30
+      },
+      {
+        "tier": "gold",
+        "title": "Горн",
+        "threshold": 100
+      },
+      {
+        "tier": "diamond",
+        "title": "Вечный огонь",
+        "threshold": 365
+      }
+    ]
+  },
+  {
+    "track": "Часы фокуса",
+    "tiers": [
+      {
+        "tier": "bronze",
+        "title": "Сосредоточенный",
+        "threshold": 25
+      },
+      {
+        "tier": "silver",
+        "title": "Глубоководный",
+        "threshold": 100
+      },
+      {
+        "tier": "gold",
+        "title": "Монах",
+        "threshold": 500
+      },
+      {
+        "tier": "diamond",
+        "title": "Дзен",
+        "threshold": 2000
+      }
+    ]
+  },
+  {
+    "track": "Спринты ≥ 80%",
+    "tiers": [
+      {
+        "tier": "bronze",
+        "title": "Спринтер",
+        "threshold": 1
+      },
+      {
+        "tier": "silver",
+        "title": "Марафонец",
+        "threshold": 6
+      },
+      {
+        "tier": "gold",
+        "title": "Ультра",
+        "threshold": 13
+      },
+      {
+        "tier": "diamond",
+        "title": "Железный",
+        "threshold": 26
+      }
+    ]
+  },
+  {
+    "track": "Задачи сложности 5",
+    "tiers": [
+      {
+        "tier": "bronze",
+        "title": "Смельчак",
+        "threshold": 10
+      },
+      {
+        "tier": "silver",
+        "title": "Укротитель хаоса",
+        "threshold": 50
+      },
+      {
+        "tier": "gold",
+        "title": "Охотник на монстров",
+        "threshold": 200
+      },
+      {
+        "tier": "diamond",
+        "title": "Легенда глубин",
+        "threshold": 1000
+      }
+    ]
+  },
+  {
+    "track": "Месяцы вовремя ≥ 90%",
+    "tiers": [
+      {
+        "tier": "bronze",
+        "title": "Снайпер",
+        "threshold": 1
+      },
+      {
+        "tier": "silver",
+        "title": "Хронометр",
+        "threshold": 3
+      },
+      {
+        "tier": "gold",
+        "title": "Метроном",
+        "threshold": 6
+      },
+      {
+        "tier": "diamond",
+        "title": "Атомные часы",
+        "threshold": 12
+      }
+    ]
+  },
+  {
+    "track": "Задачи до 9:00",
+    "tiers": [
+      {
+        "tier": "bronze",
+        "title": "Жаворонок",
+        "threshold": 10
+      },
+      {
+        "tier": "silver",
+        "title": "Рассветный",
+        "threshold": 50
+      },
+      {
+        "tier": "gold",
+        "title": "Утренний ритуал",
+        "threshold": 150
+      },
+      {
+        "tier": "diamond",
+        "title": "Солнцестояние",
+        "threshold": 500
+      }
+    ]
+  },
+  {
+    "track": "Перерывы по совету",
+    "tiers": [
+      {
+        "tier": "bronze",
+        "title": "Без выгорания",
+        "threshold": 20
+      },
+      {
+        "tier": "silver",
+        "title": "Баланс",
+        "threshold": 100
+      },
+      {
+        "tier": "gold",
+        "title": "Штиль",
+        "threshold": 300
+      },
+      {
+        "tier": "diamond",
+        "title": "Хранитель ритма",
+        "threshold": 1000
+      }
+    ]
+  }
+]

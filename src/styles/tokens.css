@@ -1,0 +1,164 @@
+/* AchieveIt — дизайн-токены и «стеклянные» поверхности.
+   Подключите один раз глобально. Все значения взяты из макетов (папка source/). */
+
+/* Шрифты подключаются локально через @fontsource (src/main.tsx). */
+
+:root {
+  /* ---------- Цвет: основа (тёмная тема — по умолчанию) ---------- */
+  --bg:            #0B0B0E;   /* фон приложения */
+  --bg-deep:       #050507;   /* подложка под bottom-sheet */
+  --surface-1:     #141418;   /* шторки, строки */
+  --surface-2:     #16161B;   /* кнопки-иконки, поля */
+  --surface-3:     #1C1C22;   /* чипсы в покое, поля формы */
+  --line:          #26262E;   /* разделители и обводки */
+  --line-soft:     rgba(255,255,255,0.07);
+  --track:         #2A2A33;   /* пустая часть прогресс-баров */
+
+  --text:          #F5F5F7;
+  --text-2:        #C8C8D0;   /* второстепенный на тёмном */
+  --text-muted:    #A0A0AB;   /* подписи; 6.5:1 на #141418 */
+  --text-dim:      #8E8E99;   /* мелкие метки; ≥ 4.5:1 на фонах */
+  --text-disabled: #6E6E78;
+
+  /* ---------- Цвет: смысловые акценты ---------- */
+  --crimson:       #FF4D62;   /* задачи, фокус, главный акцент */
+  --crimson-soft:  #FF6B7D;   /* цифры/иконки задач на тёмном */
+  --crimson-ink:   #1A0408;   /* текст НА коралловом фоне (не белый!) */
+  --blue:          #6EA0FF;   /* встречи, время, спринты */
+  --blue-soft:     #9DBDFF;
+  --amber:         #FFB547;   /* XP, награды, напоминания, предупреждения */
+  --amber-ink:     #1A1206;
+  --orange:        #FF8A3D;   /* перелимит таймера, серия */
+  --violet:        #B48CFF;   /* советы ИИ, звания, AkulkaProjects */
+  --mint:          #7FD9A0;   /* успех, подтверждение результата */
+
+  /* тиры званий */
+  --tier-bronze:   #C98A5B;
+  --tier-silver:   #C8CCD6;
+  --tier-gold:     #FFB547;
+  --tier-diamond:  #7FE0FF;
+
+  /* шкала тепловой карты (меньше → больше) */
+  --heat-0: #2A1A1F; --heat-1: #4A2029; --heat-2: #7A2A38;
+  --heat-3: #D9475A; --heat-4: #FF8A99; --heat-5: #FFB3BD;
+
+  /* ---------- Типографика ---------- */
+  --font-display: "Unbounded", system-ui, sans-serif;  /* цифры, заголовки экранов */
+  --font-text:    "Inter", system-ui, sans-serif;      /* всё остальное */
+
+  /* ---------- Радиусы ---------- */
+  --r-xs: 8px;   /* бейджи */
+  --r-sm: 12px;  /* чипсы, мелкие кнопки */
+  --r-md: 16px;  /* поля, сегменты */
+  --r-lg: 20px;  /* строки списков, малые карточки */
+  --r-xl: 24px;  /* карточки дашборда */
+  --r-2xl: 28px; /* крупные карточки, календарь */
+  --r-sheet: 34px; /* верх bottom-sheet */
+  --r-pill: 999px;
+
+  /* ---------- Отступы (шаг 2/4) ---------- */
+  --s-1: 4px; --s-2: 6px; --s-3: 8px; --s-4: 10px; --s-5: 12px;
+  --s-6: 14px; --s-7: 16px; --s-8: 20px; --s-9: 24px; --s-10: 32px;
+  --screen-pad: 16px;        /* боковые поля экрана телефона */
+
+  /* ---------- Тени ---------- */
+  --shadow-card: 0 18px 40px rgba(0,0,0,0.35);
+  --shadow-fab:  0 10px 30px rgba(0,0,0,0.5);
+  --shadow-sheet: 0 -20px 60px rgba(0,0,0,0.6);
+  --glow-crimson: 0 18px 50px color-mix(in srgb, var(--accent) 28%, transparent);
+
+  /* ---------- Движение ---------- */
+  --ease-out: cubic-bezier(.2,.8,.2,1);
+  --ease-spring: cubic-bezier(.32,1.25,.4,1);
+  --dur-fast: 140ms; --dur: 220ms; --dur-sheet: 380ms;
+}
+
+/* ================== СТЕКЛО =====================================
+   Рецепт: 2–3 radial-gradient (цветное свечение в углах)
+   + linear-gradient основы + тонкая светлая обводка
+   + внутренний блик сверху + мягкая тень. */
+
+.glass {
+  border: 1px solid rgba(255,255,255,0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.13),   /* блик по верхней кромке */
+    inset 0 -24px 48px rgba(0,0,0,0.22),    /* затемнение снизу — объём */
+    var(--shadow-card);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+}
+
+/* Коралловое — календарь, тепловая карта, герой-карточки */
+.g-crimson {
+  background:
+    radial-gradient(110% 85% at 100% 0%, color-mix(in srgb, var(--accent) 50%, transparent) 0%, color-mix(in srgb, var(--accent) 0%, transparent) 60%),
+    radial-gradient(85% 70% at 0% 100%, color-mix(in srgb, var(--accent-2) 24%, transparent) 0%, transparent 65%),
+    linear-gradient(160deg, color-mix(in srgb, var(--accent) 13%, #141216) 0%, #141216 100%);
+}
+/* Синее — время, встречи, спринты */
+.g-blue {
+  background:
+    radial-gradient(100% 85% at 85% 0%, color-mix(in srgb, var(--blue) 46%, transparent) 0%, color-mix(in srgb, var(--blue) 0%, transparent) 60%),
+    radial-gradient(75% 65% at 0% 100%, rgba(160,110,255,.26) 0%, rgba(160,110,255,0) 65%),
+    linear-gradient(160deg, #18203A 0%, #111318 100%);
+}
+/* Янтарное — XP, предупреждения, подсказки сложности */
+.g-amber {
+  background:
+    radial-gradient(100% 85% at 100% 0%, rgba(255,181,71,.42) 0%, rgba(255,181,71,0) 60%),
+    radial-gradient(75% 70% at 0% 100%, rgba(255,100,80,.22) 0%, rgba(255,100,80,0) 65%),
+    linear-gradient(160deg, #2A2114 0%, #141215 100%);
+}
+/* Фиолетовое — советы, звания, AkulkaProjects */
+.g-violet {
+  background:
+    radial-gradient(100% 90% at 100% 0%, rgba(190,110,255,.42) 0%, rgba(190,110,255,0) 60%),
+    radial-gradient(80% 70% at 0% 100%, rgba(255,77,140,.22) 0%, rgba(255,77,140,0) 65%),
+    linear-gradient(160deg, #231833 0%, #131218 100%);
+}
+/* «Чернила» — нейтральная карточка: тёмная середина, светлые края (как в референсе) */
+.g-ink {
+  background:
+    radial-gradient(70% 62% at 50% 58%, #08080A 0%, rgba(8,8,10,0) 100%),
+    radial-gradient(90% 70% at 100% 0%, rgba(255,255,255,.07) 0%, rgba(255,255,255,0) 60%),
+    linear-gradient(160deg, #25252D 0%, #17171C 100%);
+}
+/* Строка списка — почти плоская */
+.g-row { background: linear-gradient(180deg, #1B1B21 0%, #141418 100%); }
+
+/* «Горячая» карточка — активная задача в фокусе. Текст на ней тёмный: var(--crimson-ink) */
+.g-hot {
+  background:
+    radial-gradient(90% 90% at 100% 0%, color-mix(in srgb, var(--accent-hi) 60%, transparent) 0%, transparent 55%),
+    radial-gradient(80% 80% at 0% 100%, color-mix(in srgb, var(--accent-deep) 42%, transparent) 0%, transparent 60%),
+    var(--accent, var(--crimson));
+  border: 1px solid rgba(255,255,255,.25);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 18px 50px var(--accent-glow, color-mix(in srgb, var(--accent) 28%, transparent));
+  color: var(--accent-ink, var(--crimson-ink));
+}
+
+/* Против «ступенек» в градиентах на OLED: лёгкий шум поверх стекла (необязательно) */
+.glass.grain { position: relative; }
+.glass.grain::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  opacity: .06; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence baseFrequency='.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* Нижняя навигация и плавающие панели */
+.glass-bar {
+  background: rgba(30,30,38,.72);
+  border: 1px solid rgba(255,255,255,.10);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 12px 30px rgba(0,0,0,.5);
+}
+
+/* Цифры всегда моноширинные, чтобы таймер не «прыгал» */
+.num { font-family: var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+
+/* Пользователь выключил «Стеклянные карточки» в профиле */
+[data-glass="off"] .glass { backdrop-filter: none; box-shadow: none; }
+[data-glass="off"] .g-crimson, [data-glass="off"] .g-blue, [data-glass="off"] .g-amber,
+[data-glass="off"] .g-violet, [data-glass="off"] .g-ink { background: var(--surface-2); }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

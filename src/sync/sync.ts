@@ -1,0 +1,154 @@
+// Вход и синхронизация через Supabase (необязательно).
+// Без VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY приложение работает полностью локально.
+//
+// Модель: local-first. Каждая запись (задача, событие, спринт, XP, награда, уведомление, настройки)
+// хранится в таблице achieveit_docs как JSON-документ. Слияние — по id, побеждает последнее изменение
+// (поле ts в документе). Схема — supabase/schema.sql.
+import { create } from 'zustand';
+import type { SupabaseClient, Session } from '@supabase/supabase-js';
+import { db } from '../db/db';
+import { useStore } from '../store/store';
+import { toast } from '../store/ui';
+
+const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const TG_URL = import.meta.env.VITE_TELEGRAM_AUTH_URL as string | undefined;
+export const syncEnabled = !!(URL && KEY);
+
+let client: SupabaseClient | null = null;
+async function sb(): Promise<SupabaseClient | null> {
+  if (!syncEnabled) return null;
+  if (!client) {
+    const { createClient } = await import('@supabase/supabase-js');
+    client = createClient(URL!, KEY!, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  }
+  return client;
+}
+
+interface AuthState { email: string | null; userId: string | null; syncing: boolean }
+export const useAuth = create<AuthState>(() => ({ email: null, userId: null, syncing: false }));
+
+type Kind = 'item' | 'event' | 'sprint' | 'ledger' | 'reward' | 'notification' | 'settings';
+interface Doc { kind: Kind; id: string; data: unknown; ts: number; deleted: boolean }
+
+function setSession(s: Session | null) {
+  useAuth.setState({ email: s?.user.email ?? (s ? 'аккаунт Telegram' : null), userId: s?.user.id ?? null });
+}
+
+export async function initSync() {
+  const c = await sb();
+  if (!c) return;
+  const { data } = await c.auth.getSession();
+  setSession(data.session);
+  c.auth.onAuthStateChange((ev, session) => {
+    setSession(session);
+    if (ev === 'SIGNED_IN') void syncNow(true);
+  });
+  if (data.session) void syncNow();
+  setInterval(() => { if (useAuth.getState().userId && navigator.onLine) void syncNow(); }, 120000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && useAuth.getState().userId) void syncNow(); });
+  window.addEventListener('online', () => { if (useAuth.getState().userId) void syncNow(); });
+}
+
+/* ---------- вход ---------- */
+export async function sendEmailCode(email: string): Promise<string | null> {
+  const c = await sb();
+  if (!c) return 'Синхронизация не настроена (нет ключей Supabase).';
+  const { error } = await c.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+  return error?.message ?? null;
+}
+export async function verifyEmailCode(email: string, token: string): Promise<string | null> {
+  const c = await sb();
+  if (!c) return 'Синхронизация не настроена.';
+  const { error } = await c.auth.verifyOtp({ email, token, type: 'email' });
+  return error?.message ?? null;
+}
+export async function signInGoogle(): Promise<string | null> {
+  const c = await sb();
+  if (!c) return 'Синхронизация не настроена.';
+  const { error } = await c.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin + '/profile' } });
+  return error?.message ?? null;
+}
+/** Telegram не встроен в Supabase Auth: нужен Edge Function, который проверяет подпись виджета и выдаёт сессию. */
+export async function signInTelegram(): Promise<string | null> {
+  if (!syncEnabled) return 'Синхронизация не настроена.';
+  if (!TG_URL) return 'Вход через Telegram подключается через Edge Function — см. README.';
+  window.location.href = `${TG_URL}?redirect=${encodeURIComponent(window.location.origin + '/profile')}`;
+  return null;
+}
+export async function signOut() {
+  const c = await sb();
+  await c?.auth.signOut();
+  setSession(null);
+}
+
+/* ---------- синхронизация ---------- */
+const tsOf = (kind: Kind, x: Record<string, unknown>): number =>
+  (x.updatedAt as number) ?? (kind === 'reward' ? Math.max((x.createdAt as number) ?? 0, (x.claimedAt as number) ?? 0) : (x.at as number) ?? (x.createdAt as number) ?? (x.readAt as number) ?? 0);
+
+let running = false;
+export async function syncNow(manual = false) {
+  const c = await sb();
+  const uid = useAuth.getState().userId;
+  if (!c || !uid || running) return;
+  running = true;
+  useAuth.setState({ syncing: true });
+  try {
+    const st = useStore.getState();
+    const since = manual ? 0 : st.settings.lastSyncAt ?? 0;
+    // 1. отправить локальные изменения
+    const local: Doc[] = [];
+    const add = (kind: Kind, arr: Record<string, unknown>[]) => { for (const x of arr) { const ts = tsOf(kind, x); if (ts > since || since === 0) local.push({ kind, id: x.id as string, data: x, ts, deleted: !!x.deleted }); } };
+    add('item', st.items as never); add('event', st.events as never); add('sprint', st.sprints as never); add('ledger', st.ledger as never);
+    add('reward', st.rewards as never); add('notification', st.notifications as never);
+    const { lastSyncAt: _l, ...settings } = st.settings;
+    local.push({ kind: 'settings', id: 'me', data: settings, ts: Date.now(), deleted: false });
+    for (let i = 0; i < local.length; i += 500) {
+      const chunk = local.slice(i, i + 500).map((d) => ({ user_id: uid, kind: d.kind, id: d.id, data: d.data, ts: d.ts, deleted: d.deleted }));
+      const { error } = await c.from('achieveit_docs').upsert(chunk, { onConflict: 'user_id,kind,id' });
+      if (error) throw error;
+    }
+    // 2. забрать изменения с сервера
+    const remote: Doc[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await c.from('achieveit_docs').select('kind,id,data,ts,deleted').gt('ts', manual ? 0 : Math.max(0, since - 60000)).range(from, from + 999);
+      if (error) throw error;
+      remote.push(...(data as Doc[]));
+      if (!data || data.length < 1000) break;
+    }
+    // 3. слить: побеждает более позднее изменение
+    const cur = useStore.getState();
+    const merge = <T extends { id: string }>(kind: Kind, list: T[]): T[] | null => {
+      const map = new Map(list.map((x) => [x.id, x]));
+      let changed = false;
+      for (const r of remote) {
+        if (r.kind !== kind) continue;
+        const l = map.get(r.id) as Record<string, unknown> | undefined;
+        if (kind === 'ledger' && !l) {
+          const pk = (r.data as { periodKey?: string }).periodKey;
+          if (pk && list.some((x) => (x as unknown as { periodKey?: string }).periodKey === pk)) continue; // бонус уже начислен на этом устройстве
+        }
+        if (!l || r.ts > tsOf(kind, l)) { map.set(r.id, r.data as T); changed = true; }
+      }
+      return changed ? [...map.values()] : null;
+    };
+    const items = merge('item', cur.items), events = merge('event', cur.events), sprints = merge('sprint', cur.sprints);
+    const ledger = merge('ledger', cur.ledger), rewards = merge('reward', cur.rewards), notifications = merge('notification', cur.notifications);
+    const rs = remote.find((r) => r.kind === 'settings');
+    const patch: Parameters<typeof cur.replaceAll>[0] = {};
+    if (items) patch.items = items; if (events) patch.events = events; if (sprints) patch.sprints = sprints;
+    if (ledger) patch.ledger = ledger; if (rewards) patch.rewards = rewards; if (notifications) patch.notifications = notifications;
+    if (rs && since === 0) patch.settings = { ...cur.settings, ...(rs.data as object), onboarded: true, lastSyncAt: cur.settings.lastSyncAt };
+    if (Object.keys(patch).length) await cur.replaceAll(patch);
+    await useStore.getState().updateSettings({ lastSyncAt: Date.now() });
+    if (manual) toast.info('Синхронизировано', `Отправлено ${local.length}, получено ${remote.length}`);
+  } catch (e) {
+    console.warn('sync failed', e);
+    toast.info('Не удалось синхронизировать — попробуем ещё раз', navigator.onLine ? 'Работа продолжается локально' : 'Нет сети, данные сохранены на устройстве');
+  } finally {
+    running = false;
+    useAuth.setState({ syncing: false });
+  }
+}
+
+export { db };

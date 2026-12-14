@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+*.local
+dev-dist
+AchieveIt-design/
+.env.*
+!.env.example
+supabase/.temp/
+*.tsbuildinfo
