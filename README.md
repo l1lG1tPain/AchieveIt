@@ -25,7 +25,7 @@ npm run preview    # проверить собранную PWA: http://localhost
 ### Установка как приложение
 - **Android / Chrome / Edge:** меню браузера → «Установить приложение».
 - **iPhone:** Safari → «Поделиться» → «На экран „Домой“». Пуши на iOS работают только у установленной PWA (iOS 16.4+).
-- PWA устанавливается только с `https://` или `localhost`. Для теста на телефоне в одной сети используйте `npm run dev` и адрес из консоли, а для установки — задеплойте (Netlify: настройки в `netlify.toml`, в переменные окружения сайта добавьте `VITE_SUPABASE_URL` и `VITE_SUPABASE_ANON_KEY`). Первый раз на телефоне приложение само предложит установку, позже — кнопка в профиле.
+- PWA устанавливается только с `https://` или `localhost`. Для теста на телефоне в одной сети используйте `npm run dev` и адрес из консоли, а для установки — задеплойте (Cloudflare Pages: сборка `npm run build`, папка `dist`, в переменные окружения добавьте `VITE_SUPABASE_URL` и `VITE_SUPABASE_ANON_KEY`). Первый раз на телефоне приложение само предложит установку, позже — кнопка в профиле.
 
 ## Что внутри
 
@@ -78,8 +78,12 @@ supabase/schema.sql      таблица для синхронизации (вы�
 бонусы циклов не дублируются. Синхронизация — при входе, раз в 2 минуты, при возврате в приложение и при появлении сети.
 Подробная реляционная схема из дизайна лежит в `supabase/relational-schema.draft.sql` — для будущей серверной аналитики.
 
-**Telegram:** Supabase не умеет вход через Telegram из коробки. Нужна Edge Function, которая проверяет подпись
-Telegram Login Widget и выдаёт сессию; её адрес укажите в `VITE_TELEGRAM_AUTH_URL`. До этого кнопка подсказывает, что вход не настроен.
+**Telegram:** вход подтверждается в боте. Edge Function `supabase/functions/tg-auth`:
+1. создайте бота в BotFather и добавьте его токен в Supabase → Edge Functions → Secrets как `TELEGRAM_BOT_TOKEN`;
+2. `supabase functions deploy tg-auth`;
+3. один раз подключите вебхук: `POST <Project URL>/functions/v1/tg-auth` с телом `{"action":"setup"}`.
+
+**Почта:** нужен свой SMTP (Authentication → Emails), шаблон с кодом лежит в `supabase/templates/code.html` и применяется через `supabase config push`.
 
 ## Пуши
 

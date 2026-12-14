@@ -1,0 +1,21 @@
+# Настройки проекта Supabase. Применить: supabase config push; функция: supabase functions deploy tg-auth
+project_id = "rebzvauujzhfxcrfuktb"
+
+[auth]
+site_url = "https://achieveit.pages.dev"
+additional_redirect_urls = ["https://achieveit.pages.dev/**", "http://localhost:5173/**"]
+
+[auth.email]
+otp_length = 6
+
+[auth.email.template.confirmation]
+subject = "Код входа в AchieveIt"
+content_path = "./supabase/templates/code.html"
+
+[auth.email.template.magic_link]
+subject = "Код входа в AchieveIt"
+content_path = "./supabase/templates/code.html"
+
+# вебхук Telegram приходит без JWT; подлинность проверяется внутри функции
+[functions.tg-auth]
+verify_jwt = false

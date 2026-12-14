@@ -22,9 +22,26 @@ alter table public.achieveit_docs enable row level security;
 
 drop policy if exists own_docs on public.achieveit_docs;
 create policy own_docs on public.achieveit_docs
-  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+  for all using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
-create or replace function public.achieveit_touch() returns trigger language plpgsql as $$
+-- одна запись не больше 256 КБ
+alter table public.achieveit_docs drop constraint if exists achieveit_docs_size;
+alter table public.achieveit_docs add constraint achieveit_docs_size check (octet_length(data::text) <= 262144);
+
+-- попытки входа через Telegram: доступ только у Edge Function (service role)
+create table if not exists public.achieveit_tg_logins (
+  id          text primary key,
+  secret_hash text not null,
+  code        text not null,
+  status      text not null default 'wait',
+  tg_id       bigint,
+  name        text,
+  created_at  timestamptz not null default now()
+);
+alter table public.achieveit_tg_logins enable row level security;
+revoke all on public.achieveit_tg_logins from anon, authenticated;
+
+create or replace function public.achieveit_touch() returns trigger language plpgsql set search_path = '' as $$
 begin new.server_at := now(); return new; end $$;
 drop trigger if exists achieveit_touch on public.achieveit_docs;
 create trigger achieveit_touch before insert or update on public.achieveit_docs
