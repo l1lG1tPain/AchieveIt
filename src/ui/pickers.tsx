@@ -6,7 +6,7 @@ import { Sheet } from './Sheet';
 import { Swipe } from './Swipe';
 import { useStore } from '../store/store';
 import { todayISO, addDays, addMonths, startOfMonth, startOfWeek, fromISO, fmtWdDay, weekdayMon, MONTHS, WD_SHORT, pad, hmToMin, minToHM } from '../core/dates';
-import { play } from '../lib/sound';
+import { haptic } from '../lib/sound';
 
 type Glow = 'crimson' | 'blue' | 'amber';
 
@@ -22,11 +22,11 @@ function DateSheet({ title, value, min, allowClear, glow, onDone, onClose }: {
   const wd = ws === 1 ? WD_SHORT : [WD_SHORT[6], ...WD_SHORT.slice(0, 6)];
   const m = fromISO(month);
   const flip = (d: 1 | -1) => setMonth([addMonths(month, d), d]);
-  const pick = (d: string) => { play('select'); setSel(d); if (d.slice(0, 7) !== month.slice(0, 7)) setMonth([startOfMonth(d), d > month ? 1 : -1]); };
+  const pick = (d: string) => { haptic(); setSel(d); if (d.slice(0, 7) !== month.slice(0, 7)) setMonth([startOfMonth(d), d > month ? 1 : -1]); };
   const quick: [string, string][] = [['Сегодня', today], ['Завтра', addDays(today, 1)], ['В понедельник', addDays(today, 7 - weekdayMon(today))], ['Через неделю', addDays(today, 7)]];
 
   return (
-    <Sheet z={1} glow={glow} title={title} subtitle={fmtWdDay(sel)} onClose={onClose}
+    <Sheet silent z={1} glow={glow} title={title} subtitle={fmtWdDay(sel)} onClose={onClose}
       footer={
         <div className="row-flex" style={{ gap: 10 }}>
           {allowClear && <button className="btn btn-ghost" style={{ height: 54 }} onClick={() => onDone(null)}>Без даты</button>}
@@ -67,7 +67,7 @@ function Wheel({ count, value, onChange, label }: { count: number; value: number
   useEffect(() => {
     if (own.current !== value) { own.current = value; ref.current?.scrollTo({ top: value * ROW, behavior: 'smooth' }); }
   }, [value]);
-  const set = (v: number) => { if (v !== own.current) { own.current = v; play('select'); onChange(v); } };
+  const set = (v: number) => { if (v !== own.current) { own.current = v; haptic(); onChange(v); } };
   return (
     <div ref={ref} className="wheel" role="listbox" aria-label={label} tabIndex={0}
       onScroll={(e) => set(Math.max(0, Math.min(count - 1, Math.round(e.currentTarget.scrollTop / ROW))))}
@@ -91,7 +91,7 @@ function TimeSheet({ title, value, allowClear, glow, onDone, onClose }: {
   const [min, setMin] = useState(() => hmToMin(value ?? '12:00'));
   const h = Math.floor(min / 60), m = min % 60;
   return (
-    <Sheet z={1} glow={glow} title={title} onClose={onClose}
+    <Sheet silent z={1} glow={glow} title={title} onClose={onClose}
       footer={
         <div className="row-flex" style={{ gap: 10 }}>
           {allowClear && <button className="btn btn-ghost" style={{ height: 54 }} onClick={() => onDone(null)}>Без времени</button>}
@@ -104,7 +104,7 @@ function TimeSheet({ title, value, allowClear, glow, onDone, onClose }: {
         <Wheel count={60} value={m} label="Минуты" onChange={(v) => setMin((x) => Math.floor(x / 60) * 60 + v)} />
       </div>
       <div className="chips" style={{ justifyContent: 'center', marginTop: 14 }}>
-        {PRESETS.map((t) => <button key={t} className="chip pill" aria-pressed={minToHM(min) === t} onClick={() => { play('select'); setMin(hmToMin(t)); }}>{t}</button>)}
+        {PRESETS.map((t) => <button key={t} className="chip pill" aria-pressed={minToHM(min) === t} onClick={() => { haptic(); setMin(hmToMin(t)); }}>{t}</button>)}
       </div>
     </Sheet>
   );

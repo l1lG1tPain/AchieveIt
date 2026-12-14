@@ -10,7 +10,8 @@ import { create } from 'zustand';
 import type { SupabaseClient, Session } from '@supabase/supabase-js';
 import { db } from '../db/db';
 import { useStore } from '../store/store';
-import { toast } from '../store/ui';
+import { toast, askConfirm } from '../store/ui';
+import { useBreak } from '../store/brk';
 import { play } from '../lib/sound';
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -143,6 +144,15 @@ export async function syncNow(manual = false) {
   running = true;
   useAuth.setState({ syncing: true });
   try {
+    // локальные данные другого аккаунта в этот не переносятся
+    const owner = useStore.getState().settings.ownerId;
+    if (owner && owner !== uid) {
+      const yes = await askConfirm('Другой аккаунт', 'На этом устройстве данные другого аккаунта. Они будут удалены отсюда; то, что не успело синхронизироваться, пропадёт.', 'Удалить и войти');
+      if (!yes) { await signOut(); return; }
+      useBreak.getState().cancel();
+      await useStore.getState().wipe();
+    }
+    if (owner !== uid) await useStore.getState().updateSettings({ ownerId: uid });
     const st = useStore.getState();
     const startedAt = Date.now();
     const since = manual ? 0 : st.settings.lastSyncAt ?? 0;
@@ -167,7 +177,7 @@ export async function syncNow(manual = false) {
     const add = (kind: Kind, arr: Record<string, unknown>[]) => { for (const x of arr) { const ts = tsOf(kind, x); if (full || ts > since) local.push({ kind, id: x.id as string, data: x, ts, deleted: !!x.deleted }); } };
     add('item', st.items as never); add('event', st.events as never); add('sprint', st.sprints as never); add('ledger', st.ledger as never);
     add('reward', st.rewards as never); add('notification', st.notifications as never);
-    const { lastSyncAt: _l, syncCursor: _c, ...settings } = st.settings;
+    const { lastSyncAt: _l, syncCursor: _c, ownerId: _o, ...settings } = st.settings;
     // при первом входе на устройстве настройки берутся из аккаунта, а не наоборот
     if (!(since === 0 || full) || !remoteTs.has('settings:me')) local.push({ kind: 'settings', id: 'me', data: settings, ts: Date.now(), deleted: false });
     const outgoing = local.filter((d) => d.kind === 'settings' || d.ts > (remoteTs.get(`${d.kind}:${d.id}`) ?? -1));
@@ -198,7 +208,7 @@ export async function syncNow(manual = false) {
     const patch: Parameters<typeof cur.replaceAll>[0] = {};
     if (items) patch.items = items; if (events) patch.events = events; if (sprints) patch.sprints = sprints;
     if (ledger) patch.ledger = ledger; if (rewards) patch.rewards = rewards; if (notifications) patch.notifications = notifications;
-    if (rs && since === 0) patch.settings = { ...cur.settings, ...(rs.data as object), onboarded: true, lastSyncAt: cur.settings.lastSyncAt, syncCursor: cur.settings.syncCursor };
+    if (rs && since === 0) patch.settings = { ...cur.settings, ...(rs.data as object), onboarded: true, lastSyncAt: cur.settings.lastSyncAt, syncCursor: cur.settings.syncCursor, ownerId: uid };
     if (Object.keys(patch).length) await cur.replaceAll(patch);
     await useStore.getState().updateSettings({ lastSyncAt: startedAt, syncCursor: nextCursor });
     failed = false;

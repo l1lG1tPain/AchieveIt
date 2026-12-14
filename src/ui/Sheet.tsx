@@ -13,9 +13,9 @@ const GLOW: Record<string, string> = {
   none: 'none',
 };
 
-export function Sheet({ children, onClose, title, subtitle, footer, glow = 'crimson', full, head, closeButton = true, label, z = 0 }: {
+export function Sheet({ children, onClose, title, subtitle, footer, glow = 'crimson', full, head, closeButton = true, label, z = 0, silent }: {
   children: ReactNode; onClose: () => void; title?: ReactNode; subtitle?: ReactNode; footer?: ReactNode;
-  glow?: keyof typeof GLOW; full?: boolean; head?: ReactNode; closeButton?: boolean; label?: string; z?: number;
+  glow?: keyof typeof GLOW; full?: boolean; head?: ReactNode; closeButton?: boolean; label?: string; z?: number; silent?: boolean;
 }) {
   const controls = useDragControls();
   const reduce = useReducedMotion();
@@ -26,9 +26,9 @@ export function Sheet({ children, onClose, title, subtitle, footer, glow = 'crim
   useEffect(() => {
     const id = me.current;
     stack.push(id);
-    play('open');
-    return () => { stack.splice(stack.indexOf(id), 1); play('close'); };
-  }, []);
+    if (!silent) play('open');
+    return () => { stack.splice(stack.indexOf(id), 1); if (!silent) play('close'); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && stack[stack.length - 1] === me.current) onClose(); };

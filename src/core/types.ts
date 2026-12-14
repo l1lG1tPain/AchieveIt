@@ -146,6 +146,8 @@ export interface Settings {
   lastSyncAt: number | null;
   /** server_at последней полученной записи — курсор загрузки из облака */
   syncCursor?: string;
+  /** аккаунт, которому принадлежат локальные данные */
+  ownerId?: string;
   sound: boolean;
   sfxPack: import('../lib/sound').SfxPack;
   endSound: 'gong' | 'bell' | 'soft';
